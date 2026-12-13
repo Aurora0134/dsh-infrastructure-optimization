@@ -7,7 +7,10 @@
  * composition has to restate the base list. Rows carrying `disabled: { __js }`
  * are resolved in ../index.js against the current platform and profile.
  *
- * Re-sync these lists when the shipped presets change (see README).
+ * Copied from DeepSeek Harness 0.3.0: `tool-registry-ptc` replaced the removed
+ * `tool-executor-ptc`, and `tool-fs`, `tool-subagent-control` and `tool-document`
+ * follow the shipped rows of that release. Re-sync these lists when the shipped
+ * presets change (see README).
  */
 export const ptcPlugins = [
   {
@@ -44,10 +47,7 @@ export const ptcPlugins = [
   },
   {
     "id": "tool-fs",
-    "name": "@deepseek-ai/dsh-tool-fs",
-    "config": {
-      "applyPatch": false
-    }
+    "name": "@deepseek-ai/dsh-tool-fs"
   },
   {
     "id": "tool-fs-search",
@@ -135,7 +135,10 @@ export const ptcPlugins = [
     "config": [
       {
         "id": "tool-subagent-control",
-        "name": "@deepseek-ai/dsh-tool-subagent-control"
+        "name": "@deepseek-ai/dsh-tool-subagent-control",
+        "config": {
+          "interrupt": false
+        }
       },
       {
         "id": "tool-subagent",
@@ -190,12 +193,16 @@ export const ptcPlugins = [
     }
   },
   {
-    "id": "tool-executor-ptc",
-    "name": "@deepseek-ai/dsh-tool-executor-ptc"
+    "id": "tool-registry-ptc",
+    "name": "@deepseek-ai/dsh-tool-registry-ptc"
   },
   {
     "id": "present",
     "name": "@deepseek-ai/dsh-tool-present"
+  },
+  {
+    "id": "tool-document",
+    "name": "@deepseek-ai/dsh-tool-document"
   },
   {
     "id": "tool-plugin-manager",

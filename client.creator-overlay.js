@@ -33,7 +33,15 @@ window.__ModuleLoader__.load({
       'ptc-creation': 'ptc',
       'minimal-creation': 'minimal',
     }
-    const BASE_IDS = new Set(['standard', 'ptc', 'minimal'])
+    /**
+     * Every shipped base mode. Chat mode arrived in 0.3.0 without a creation
+     * composition, so its id is known here only to keep a blank Session that
+     * defaults to it from being read as another base; the switch is not offered
+     * on it.
+     */
+    const BASE_IDS = new Set(['standard', 'chat', 'ptc', 'minimal'])
+    /** Bases a creation composition exists for; the switch is offered only on these. */
+    const COMPOSABLE_BASES = new Set(Object.keys(CREATION_FOR_BASE))
 
     /**
      * Copy key of each base mode name. A composed preset is labelled from its
@@ -147,7 +155,14 @@ window.__ModuleLoader__.load({
         const nextBase = baseOf(preset)
         if (nextBase === undefined || !blank) return
         const target = CREATION_FOR_BASE[nextBase]
-        if (target === undefined || inflight.current === target) return
+        if (target === undefined) {
+          // The new base carries no creation composition (Chat mode), so the
+          // switch must not keep reporting a creation layer the Session lost.
+          bridging.current = false
+          inflight.current = undefined
+          return
+        }
+        if (inflight.current === target) return
         inflight.current = target
         suppressContinuity.current = true
         bridging.current = true
@@ -162,7 +177,7 @@ window.__ModuleLoader__.load({
         })
       }, [preset, blank, id, toggle, t])
 
-      if (id === undefined || !blank || base === undefined) return null
+      if (id === undefined || !blank || base === undefined || !COMPOSABLE_BASES.has(base)) return null
 
       const onClick = async () => {
         if (busy || bridging.current) return
