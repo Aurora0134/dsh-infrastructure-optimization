@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md)
 
-A DeepSeek Harness bundle that brings together focused enhancements for sessions, subagents, teams, and command execution.
+A DeepSeek Harness bundle that brings together focused enhancements for sessions, subagents, and command execution.
 
 ## Install
 
@@ -13,10 +13,8 @@ In DeepSeek Harness 0.3.0, open **Plugins → Add plugin → Install third-party
 | Setting | What changes |
 | --- | --- |
 | Creator mode overlay | Adds a Creator toggle beside the session mode control. Turning it off hides the toggle without preventing existing Creator sessions from opening. |
-| Subagent model switching | Adds model selection to continuable subagent composers; a new selection applies to the next request. |
-| Direct command execution | Runs `bash` and `pwsh` with your OS account's permissions, without OS shell confinement. |
+| Direct command execution | Runs commands, programs and terminals without OS confinement, so the workspace is never given a standing low-integrity label. |
 | Use the selected model for idle compaction | Uses a pending model selection when an idle session is compacted; compaction during a turn follows DSH's normal behavior. |
-| Remove team members | Lets the team lead remove an idle teammate. |
 | Session rollback | Rolls back to a selected user message, removes that message and later conversation, and restores supported file changes. |
 | Live subagent model choice | Applies saved subagent model-selection settings to open conversations immediately, without creating a new session. |
 | Network recovery | Keeps a model request waiting when the network or a gateway stops it being answered, and retries the same step once the connection returns. |
@@ -31,7 +29,9 @@ Network recovery applies when a request fails without an answer, or when a gatew
 
 ## Command execution and approvals
 
-Direct commands can read or modify anything your OS account can access and do not use the OS shell sandbox. The default policy asks for approval for all commands in read-only sessions and for recognized risky commands in workspace-write sessions. It does not prompt in full-access sessions. A rejected or unavailable approval blocks that command. Pattern checks cannot recognize every potentially harmful command. Turn off **Direct command execution** when you need OS-enforced confinement. File tools and `run_code` keep their own permission behavior.
+On Windows, a confined run does not only restrict that run: the sandbox backend marks the workspace directory itself, writing a low-integrity label, an access entry, and an inherited delete-deny rule that outlive the command and apply to everything created under it afterwards. Direct execution takes every path that would ask for such a grant — `bash`, `pwsh`, `run_code`, agent terminals, and the worktree and forge git calls — out of the sandbox, so none of them marks the workspace. This bundle does not undo marks that earlier confined runs already made; use DSH's sandbox diagnostic skill to inspect and repair those.
+
+Direct runs can read or modify anything your OS account can access. The default policy asks for approval for every run in read-only sessions and for recognized risky runs in workspace-write sessions, and covers `bash`, `pwsh` and `run_code`. It does not prompt in full-access sessions. A rejected or unavailable approval blocks that run. Pattern checks cannot recognize every potentially harmful command. Turn off **Direct command execution** when you need OS-enforced confinement. File tools keep their own permission behavior.
 
 ## License
 

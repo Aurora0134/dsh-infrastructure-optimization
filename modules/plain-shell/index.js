@@ -1,19 +1,29 @@
 /**
  * Host half of the dsh-plain-shell bundle.
  *
- * The composition patch swaps the confining shell executors for the direct
- * ones, so bash/pwsh commands run in fresh unsandboxed processes at user
- * privilege. This module owns the compensating approval gate: a
+ * Direct execution takes every program-running path out of the OS sandbox, so
+ * a confined session never asks the Windows backend for a grant — the grant is
+ * what writes a standing low-integrity label and access entries into the real
+ * workspace directory. This module owns the compensating approval gate: a
  * tools/pre-execute listener that resolves the calling session's file-policy
- * mode and returns an 'ask' decision for commands that need the user's
- * consent. The shared tool pipeline routes that decision through the approval
- * seam, so the existing approval UI prompts, and anything other than an
- * 'allowed-once' answer denies the call. A system-prompt section teaches the
- * model the standing behavior whenever a shell tool is visible.
+ * mode and returns an 'ask' decision for runs that need the user's consent.
+ * The shared tool pipeline routes that decision through the approval seam, so
+ * the existing approval UI prompts, and anything other than an 'allowed-once'
+ * answer denies the call. A system-prompt section teaches the model the
+ * standing behavior whenever one of these tools is visible.
  */
 
-/** Model-facing shell tool names this gate watches. */
-const SHELL_TOOLS = ['bash', 'pwsh']
+/**
+ * Model-facing tools that run a program on this machine, mapped to the argument
+ * that carries its text. Every one of them reaches the host through a path the
+ * direct-execution switch takes out of the OS sandbox, so all of them need the
+ * same approval boundary.
+ */
+const PROCESS_TOOLS = {
+  bash: 'command',
+  pwsh: 'command',
+  run_code: 'code',
+}
 
 /**
  * High-precision default sources for commands that always ask: recursive or
@@ -46,11 +56,11 @@ const ASK_DISPLAY_REASON = {
   'zh-CN': '以你的完整用户权限执行此命令？',
 }
 
-/** Standing model guidance while any shell tool is visible. */
+/** Standing model guidance while any of these tools is visible. */
 const GUIDANCE = [
-  'Shell commands run directly on this machine at user privilege, outside any OS-level sandbox: a bash or pwsh call can read and modify any file the current user can.',
-  'Commands that look risky, and every shell command while the session is read-only, ask the user for approval before running; a rejection denies the call, so after one rejection choose a different approach instead of retrying the same command.',
-  'File tools and run_code keep their own sandbox semantics; their denial and escalation guidance still applies.',
+  'Commands and programs run directly on this machine at user privilege, outside any OS-level sandbox: a bash, pwsh or run_code call can read and modify any file the current user can.',
+  'Runs that look risky, and every run while the session is read-only, ask the user for approval before running; a rejection denies the call, so after one rejection choose a different approach instead of retrying the same call.',
+  'File tools keep their own sandbox semantics; their denial and escalation guidance still applies.',
 ].join(' ')
 
 /** Prompt placement: the tool-report band that already carries tool guidance. */
@@ -124,16 +134,17 @@ export function apply(ctx, config = {}, enabled = () => true) {
   const patterns = compilePatterns(config.dangerousPatterns ?? DEFAULT_PATTERN_SOURCES, warn)
 
   ctx.on('tools/pre-execute', async (exec, next) => {
-    if (!enabled() || gate === 'off' || !SHELL_TOOLS.includes(exec.name)) return next()
+    const argument = PROCESS_TOOLS[exec.name]
+    if (!enabled() || gate === 'off' || argument === undefined) return next()
     const mode = effectiveMode(ctx, exec, warn)
     if (gate === 'auto' && mode === 'danger-full-access') return next()
     const args = exec.arguments
-    const command = typeof args === 'object' && args !== null && typeof args.command === 'string'
-      ? args.command
+    const text = typeof args === 'object' && args !== null && typeof args[argument] === 'string'
+      ? args[argument]
       : ''
     const needsAsk = gate === 'ask-all'
       || mode === 'read-only'
-      || patterns.some((pattern) => pattern.test(command))
+      || patterns.some((pattern) => pattern.test(text))
     const decision = await next()
     if (!needsAsk || decision.kind !== 'allow') return decision
     return { kind: 'ask', reason: ASK_REASON, displayReason: ASK_DISPLAY_REASON }
@@ -142,7 +153,7 @@ export function apply(ctx, config = {}, enabled = () => true) {
   ctx.systemPrompt.section({
     name: 'tool:plain-shell',
     order: SECTION_ORDER,
-    text: ({ scope, toolSet }) => (enabled() && SHELL_TOOLS.some((tool) => ctx.tools.get(tool, scope, toolSet) !== undefined)
+    text: ({ scope, toolSet }) => (enabled() && Object.keys(PROCESS_TOOLS).some((tool) => ctx.tools.get(tool, scope, toolSet) !== undefined)
       ? GUIDANCE
       : ''),
   })
