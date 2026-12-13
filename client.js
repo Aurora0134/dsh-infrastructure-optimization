@@ -6,22 +6,17 @@ window.__ModuleLoader__.load({
     const packageName = '@aurora0/dsh-infrastructure-optimization'
     const namespace = 'dshInfrastructure'
     const fields = [
-      'creatorOverlay', 'subagentModelSwitching', 'directCommands',
-      'idleCompactionModel', 'teamMemberRemoval', 'sessionRollback',
-      'subagentAllowlistLive', 'networkRecovery',
+      'creatorOverlay', 'directCommands', 'idleCompactionModel',
+      'sessionRollback', 'subagentAllowlistLive', 'networkRecovery',
     ]
     const dictionaries = {
       en: {
         creatorOverlay: 'Creator mode overlay',
         'creatorOverlay.description': 'Adds a Creator toggle beside session mode; existing Creator sessions remain openable when off.',
-        subagentModelSwitching: 'Subagent model switching',
-        'subagentModelSwitching.description': 'Adds model selection to continuable subagent composers; changes apply to the next request.',
         directCommands: 'Direct command execution',
-        'directCommands.description': 'Runs bash and pwsh with your account’s OS permissions, without OS shell confinement.',
+        'directCommands.description': 'Keeps the workspace free of standing low-integrity labels by running commands, programs and terminals without OS confinement.',
         idleCompactionModel: 'Use the selected model for idle compaction',
         'idleCompactionModel.description': 'Uses a pending model selection when an idle session is compacted.',
-        teamMemberRemoval: 'Remove team members',
-        'teamMemberRemoval.description': 'Lets the team lead remove an idle teammate.',
         sessionRollback: 'Session rollback',
         'sessionRollback.description': 'Rolls back to a user message, removes later conversation, and restores supported file changes.',
         subagentAllowlistLive: 'Live subagent model choice',
@@ -32,14 +27,10 @@ window.__ModuleLoader__.load({
       zh: {
         creatorOverlay: '创造模式叠加',
         'creatorOverlay.description': '在会话模式旁切换创造模式；关闭后仍可打开已有创造模式会话。',
-        subagentModelSwitching: '子代理模型切换',
-        'subagentModelSwitching.description': '在可续跑子代理会话的输入框中选择模型，新选择从下一次请求生效。',
         directCommands: '命令直连执行',
-        'directCommands.description': 'bash 和 pwsh 以当前账户权限执行，不使用系统命令沙箱。',
+        'directCommands.description': '命令、程序与终端不再经系统沙箱执行，工作区不会被打上常驻的低完整性标记。',
         idleCompactionModel: '空闲压缩使用新模型',
         'idleCompactionModel.description': '空闲会话压缩时使用尚未应用的模型选择。',
-        teamMemberRemoval: '移除团队成员',
-        'teamMemberRemoval.description': '队长可移除空闲团队成员。',
         sessionRollback: '会话回退',
         'sessionRollback.description': '回退到指定用户消息，移除之后的对话并还原可恢复的文件改动。',
         subagentAllowlistLive: '子代理可选模型',
@@ -229,7 +220,6 @@ window.__ModuleLoader__.load({
         }, ModuleOptions))
 
         followModule(ctx, form, 'creatorOverlay', () => require.async('./client.creator-overlay.js'))
-        followModule(ctx, form, 'subagentModelSwitching', () => require.async('./client.subagent-model-switch.js'))
         followModule(ctx, form, 'sessionRollback', () => require.async('./client.session-rollback.js'))
         followModule(ctx, form, 'networkRecovery', () => require.async('./client.network-recovery.js'))
       },

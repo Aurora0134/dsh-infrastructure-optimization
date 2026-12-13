@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-infrastructure-optimization",
-    "description": "Provides Creator mode controls, subagent model switching, direct command execution, idle compaction model selection, team member removal, session rollback, live subagent model choices, and network recovery."
+    "description": "Provides Creator mode controls, direct command execution, idle compaction model selection, session rollback, live subagent model choices, and network recovery."
   }
 }

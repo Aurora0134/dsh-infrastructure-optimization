@@ -1,7 +1,5 @@
 import { loadInstalled } from './host/installed.js'
 import * as creator from './modules/creator-overlay/index.js'
-import * as team from './modules/team-slot-reclaim/index.js'
-import * as subagent from './modules/subagent-model-switch/index.js'
 import * as compaction from './modules/idle-model-switch/index.js'
 import * as rollback from './modules/session-rollback/index.js'
 import * as allowlist from './modules/subagent-allowlist-live/index.js'
@@ -13,10 +11,8 @@ const enabledByDefault = () => Schema.boolean().default(true).volatile()
 export const name = 'dsh-infrastructure'
 export const Config = Schema.object({
   creatorOverlay: enabledByDefault(),
-  subagentModelSwitching: enabledByDefault(),
   directCommands: enabledByDefault(),
   idleCompactionModel: enabledByDefault(),
-  teamMemberRemoval: enabledByDefault(),
   sessionRollback: enabledByDefault(),
   subagentAllowlistLive: enabledByDefault(),
   networkRecovery: enabledByDefault(),
@@ -93,8 +89,6 @@ export function apply(ctx, config) {
   })
 
   ctx.plugin(creator, options('creatorOverlay'))
-  ctx.plugin(team, options('teamMemberRemoval'))
-  mountWhileEnabled(ctx, subagent, options('subagentModelSwitching'))
   mountWhileEnabled(ctx, compaction, options('idleCompactionModel'))
   mountWhileEnabled(ctx, rollback, options('sessionRollback'))
   mountWhileEnabled(ctx, allowlist, options('subagentAllowlistLive'))

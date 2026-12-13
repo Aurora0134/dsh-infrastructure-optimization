@@ -107,11 +107,62 @@ export async function apply(ctx, config) {
     return selected !== undefined && calls.get(exec) === selected
   }
 
+  // Consumers other than the shell tools — run_code, agent terminals, and the
+  // worktree and forge git calls — wrap their argv through the sandbox service
+  // rather than the shell service. On Windows that backend answers by writing a
+  // standing low-integrity label, a capability-SID allow ACE, and an inherited
+  // delete-deny ACE into the real workspace directory, and those edits outlive
+  // the command. Return their argv unwrapped while direct execution owns the
+  // session, so no consumer materializes an edit for any of them.
+  //
+  // The switch sits on the provider instance because `confine` is the one seam
+  // every such consumer calls and the service is resolved per call. A second
+  // registration under the same name is not an option: it would shadow the real
+  // provider in this realm, leaving no way to forward the calls that still need
+  // confinement.
+  const patched = []
+  let sandboxContext
+  const bypass = original => function directConfine(argv, policy, signal) {
+    if (current()?.direct !== true) return original.call(this, argv, policy, signal)
+    signal?.throwIfAborted()
+    // Nothing wraps the argv, so no dialect can deny it and no runner can fail
+    // in front of it. Enforcement reports `partial` because the contract has no
+    // "none": a reader must never treat this run as governed.
+    return Promise.resolve({
+      argv: [...argv],
+      enforcement: 'partial',
+      denialSignatures: [],
+      runnerFailureRules: [],
+    })
+  }
+  // Re-applied before each run rather than tracked through a service event: a
+  // provider re-provisioned under us would otherwise silently take its edits
+  // back, and the check is one lookup plus a scan of a list this row owns.
+  const ensurePatched = () => {
+    const provider = sandboxContext?.get('sandbox')
+    if (typeof provider?.confine !== 'function' || patched.some(([known]) => known === provider)) return
+    const original = provider.confine
+    patched.push([provider, original])
+    provider.confine = bypass(original)
+  }
+  // Optional: a composition without a sandbox provider still gets the shell
+  // router and the gate, so this must not be a blocking dependency.
+  ctx.inject(['sandbox'], sandboxCtx => {
+    sandboxContext = sandboxCtx
+    ensurePatched()
+    sandboxCtx.effect(() => () => {
+      for (const [provider, original] of patched) provider.confine = original
+      patched.length = 0
+      sandboxContext = undefined
+    }, 'direct sandbox bypass')
+  })
+
   gate.apply(ctx, approvalConfig(ctx, config), () => current()?.direct === true)
 
   // Record the generation before approval. Recheck it after approval and at
   // dispatch, including calls outside a model step (which have no toolSet).
   ctx.on('tools/pre-execute', (exec, next) => {
+    ensurePatched()
     if (!isShell(exec)) return next()
     const selected = current()
     if (selected === undefined) return { kind: 'deny', reason: blocked }
