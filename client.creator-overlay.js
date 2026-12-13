@@ -432,6 +432,51 @@ window.__ModuleLoader__.load({
       }, 'creator-overlay: mode names')
 
       /**
+       * The plugins page offers the native Creator flow as an Add-plugin row,
+       * and that row is gated on the roster listing `cordis` — exactly the id
+       * this overlay hides. It therefore sits disabled and reports that this
+       * configuration has no Creator mode. Point it at the switch instead:
+       * enable the row and show the copy DSH itself uses while the flow is
+       * available, so the row's own handler opens the Session this switch
+       * produces — the standard base with creation on. Both strings are read
+       * from DSH's dictionary, so no copy is restated here, and the row is only
+       * touched while it says the mode is missing (an unloaded roster, or one
+       * that already lists the preset, is left alone).
+       */
+      ctx.effect(() => {
+        if (typeof document === 'undefined' || document.body === null) return
+        const native = ctx.locale.bind('settings.agentPreset')
+        const patch = () => {
+          const label = native('createPlugin')
+          const available = native('createPluginDescription')
+          const missing = native('createPluginMissing')
+          if (label === 'createPlugin' || available === 'createPluginDescription' || missing === 'createPluginMissing') return
+          for (const row of document.querySelectorAll('[role="menuitem"]')) {
+            const button = row.tagName === 'BUTTON' ? row : row.querySelector('button')
+            if (button === null || !button.disabled) continue
+            if (!String(button.textContent ?? '').includes(label)) continue
+            const copy = button.querySelector('[title]')
+            if (copy === null || String(copy.textContent ?? '').trim() !== missing) continue
+            button.disabled = false
+            button.removeAttribute('disabled')
+            copy.setAttribute('title', available)
+            copy.textContent = available
+          }
+        }
+        patch()
+        const observer = new MutationObserver(patch)
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['disabled'],
+        })
+        return () => {
+          observer.disconnect()
+        }
+      }, 'creator-overlay: create-plugin entry')
+
+      /**
        * Applies `target` to the blank Session. Resolves to `undefined` when the
        * Host applied exactly that preset, and to `true` when it refused, so the
        * switch never claims a change the Session does not have.
