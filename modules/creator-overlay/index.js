@@ -220,8 +220,14 @@ function withCreationIncrement(rows, skillsDir, options) {
   } else if (skillRow === undefined && skillsDir !== undefined) {
     next.push({ id: 'skill-filesystem', name: '@deepseek-ai/dsh-skill-filesystem', config: { customSkillDirs: [skillsDir] } })
   }
-  if (options.withSkillSystem && rowById(next, 'tool-skill') === undefined) {
-    next.push({ id: 'tool-skill', name: '@deepseek-ai/dsh-tool-skill' })
+  // The shipped Creator preset narrows the skill tool to the skills it ships; a
+  // composition without the same exclusion lists a profile skill twice.
+  const skillToolConfig = { excludedSkills: ['official-plugins', 'personalized-pages'] }
+  const skillToolRow = rowById(next, 'tool-skill')
+  if (skillToolRow !== undefined) {
+    skillToolRow.config = { ...(skillToolRow.config ?? {}), ...skillToolConfig }
+  } else if (options.withSkillSystem) {
+    next.push({ id: 'tool-skill', name: '@deepseek-ai/dsh-tool-skill', config: { ...skillToolConfig } })
   }
 
   next.push({ id: 'tool-cordis', name: '@deepseek-ai/dsh-tool-cordis' })

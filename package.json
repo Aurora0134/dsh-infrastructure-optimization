@@ -1,6 +1,6 @@
 {
   "name": "@aurora0/dsh-infrastructure-optimization",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Adds Creator mode controls, subagent model switching, direct command execution, idle compaction model selection, team member removal, session rollback, live subagent model choices, and network recovery for waiting model requests.",
   "license": "MIT",
@@ -18,7 +18,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "engines": {
-    "dsh": "0.2.2-rc.5"
+    "dsh": "^0.3.0-rc.1"
   },
   "exports": {
     ".": "./index.js",

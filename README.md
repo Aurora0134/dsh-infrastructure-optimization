@@ -6,7 +6,7 @@ A DeepSeek Harness bundle that brings together focused enhancements for sessions
 
 ## Install
 
-In DeepSeek Harness 0.2.2-rc.5, open **Plugins → Add plugin → Install third-party plugin** and enter `@aurora0/dsh-infrastructure-optimization`. If you have a standalone release of any included enhancement, including session rollback or live subagent model choices, or an earlier merged bundle installed, disable the entire old bundle in **Plugins** before installing this bundle. The old configuration is unloaded only after the whole bundle is disabled. After installation, use this bundle’s details page to configure each setting.
+In DeepSeek Harness 0.3.0, open **Plugins → Add plugin → Install third-party plugin** and enter `@aurora0/dsh-infrastructure-optimization`. If you have a standalone release of any included enhancement, including session rollback or live subagent model choices, or an earlier merged bundle installed, disable the entire old bundle in **Plugins** before installing this bundle. The old configuration is unloaded only after the whole bundle is disabled. After installation, use this bundle’s details page to configure each setting.
 
 ## Modules
 
