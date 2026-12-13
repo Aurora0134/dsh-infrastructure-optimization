@@ -463,16 +463,28 @@ window.__ModuleLoader__.load({
             copy.textContent = available
           }
         }
-        patch()
-        const observer = new MutationObserver(patch)
+        // Rendering and streaming both mutate the tree constantly, so the work
+        // is coalesced to one pass per frame instead of one per mutation.
+        let frame = 0
+        const schedule = () => {
+          if (frame !== 0) return
+          frame = requestAnimationFrame(() => {
+            frame = 0
+            patch()
+          })
+        }
+        schedule()
+        const observer = new MutationObserver(schedule)
         observer.observe(document.body, {
           childList: true,
           subtree: true,
+          characterData: true,
           attributes: true,
-          attributeFilter: ['disabled'],
+          attributeFilter: ['disabled', 'title'],
         })
         return () => {
           observer.disconnect()
+          if (frame !== 0) cancelAnimationFrame(frame)
         }
       }, 'creator-overlay: create-plugin entry')
 
