@@ -10,12 +10,14 @@
  * native session fork in between; `state` answers whether a session can be rolled
  * back right now and which user messages its surface holds.
  *
- * Security follows the composition, not this plugin: every request first asks
- * `connection.requestRejection(req)`, which applies the Host/Origin fence and the
- * browser login-token authentication and answers 401 or 403. Only then is the
- * method checked (405 with the route's `Allow`), a POST body read under a size
+ * Security follows the composition, not this plugin: each registered route
+ * declares `auth: 'required'`, so WebServer admits the request with the
+ * composition's connection policy before this handler runs. That applies the
+ * Host/Origin fence and browser login-token authentication and rejects with 401,
+ * 403, or 503 without touching the service. Only an admitted request reaches the
+ * method check (405 with the route's `Allow`), then a POST body read under a size
  * ceiling (413) as `application/json` (415) holding a JSON object (400), and the
- * service called. Every rejection answers one `{ code, message }` shape, and an
+ * service call. Every rejection answers one `{ code, message }` shape, and an
  * unexpected throw answers `internal-error` with a fixed sentence so a stack or
  * an internal path never reaches the page.
  *
@@ -180,23 +182,15 @@ function allowedMethods(route) {
 }
 
 /**
- * Wrap one route: trust fence, method, body, then the handler.
+ * Wrap one route: method, body, then the handler. WebServer has already admitted
+ * the request through the route's `auth: 'required'` policy.
  * @param {{ path: string, GET?: Function, POST?: Function }} route
- * @param {object} connection the composition's `connection` service
  * @param {{ warn?: Function }} logger
- * @returns {(req: object, res: object) => Promise<void>}
+ * @returns {(req: object, res: object, peer?: object) => Promise<void>}
  */
-function wrapRoute(route, connection, logger) {
+function wrapRoute(route, logger) {
   return async (req, res) => {
     try {
-      const rejection = connection.requestRejection(req)
-      if (rejection !== undefined) {
-        sendJson(res, rejection, {
-          code: rejection === 403 ? 'forbidden' : 'unauthorized',
-          message: 'this request is not authorized',
-        })
-        return
-      }
       const method = req.method === 'GET' || req.method === 'POST' ? req.method : undefined
       const handler = method === undefined ? undefined : route[method]
       if (typeof handler !== 'function') {
@@ -304,8 +298,8 @@ export function registerRollbackApi({ ctx, service, logger = console }) {
   ]
 
   for (const route of routes) {
-    const handler = wrapRoute(route, connection, logger)
-    const register = () => webServer.register({ kind: 'exact', path: route.path, handler })
+    const handler = wrapRoute(route, logger)
+    const register = () => webServer.register({ kind: 'exact', path: route.path, auth: 'required', handler })
     if (typeof ctx.effect === 'function') ctx.effect(register, `session-rollback: ${route.path}`)
     else register()
   }
