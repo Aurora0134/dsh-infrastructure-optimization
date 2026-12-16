@@ -22,7 +22,7 @@ import { hasRoutableInterface, networkEndpoint, probeEndpoint } from './host/pro
 import { backoffDelay, createWindowStore, pauseOnce, waitForNetwork } from './host/wait.js'
 import { createProjectionUnit } from './host/projection.js'
 
-const sessionApi = tryLoadInstalled('@deepseek-ai/dsh-session')
+const sessionStoreApi = tryLoadInstalled('@deepseek-ai/dsh-session-store')
 const zod = tryLoadInstalled('zod')
 
 /** Module name, matching the module directory inside this bundle. */
@@ -60,13 +60,20 @@ function resolveSettings(settings) {
  * @param {any} agent - the agent whose session receives the record
  * @param {string} type - a `plugin:` record name
  * @param {Record<string, unknown>} data - JSON payload
+ * @param {(error: unknown) => void} reportFailure - reports a missing writer or a rejected record
  */
-function appendRecord(agent, type, data) {
+function appendRecord(agent, type, data, reportFailure) {
   try {
     const session = agent?.session
-    if (session && sessionApi) sessionApi.appendPluginRecord(session, type, data)
-  } catch {
-    // Observability only: a rejected record must not change how the wait ends.
+    if (!session) return
+    const appendPluginRecord = sessionStoreApi?.appendPluginRecord
+    if (typeof appendPluginRecord !== 'function') {
+      reportFailure(new Error('@deepseek-ai/dsh-session-store is unavailable or does not export appendPluginRecord'))
+      return
+    }
+    appendPluginRecord(session, type, data)
+  } catch (error) {
+    reportFailure(error)
   }
 }
 
@@ -77,8 +84,9 @@ function appendRecord(agent, type, data) {
  * @param {() => Promise<any>} next - the downstream recovery chain
  * @param {AbortSignal} lifetime - aborted when the module unloads
  * @param {ReturnType<typeof createWindowStore>} windows - per-step wait windows
+ * @param {(error: unknown) => void} reportRecordFailure - reports the first rejected wait record
  */
-async function recover(ctx, settings, payload, next, lifetime, windows) {
+async function recover(ctx, settings, payload, next, lifetime, windows, reportRecordFailure) {
   const failure = payload?.failure
   const failureClass = classifyFailure(failure)
   if (failureClass === undefined) return next()
@@ -99,7 +107,8 @@ async function recover(ctx, settings, payload, next, lifetime, windows) {
     code: failure?.code,
     verdict,
   }
-  const settle = (reason, resumed) => appendRecord(agent, SETTLED_RECORD, { ...detail, reason, resumed })
+  const settle = (reason, resumed) =>
+    appendRecord(agent, SETTLED_RECORD, { ...detail, reason, resumed }, reportRecordFailure)
   // One record per step: the client keeps the line up across retry cycles and
   // the projection clears it on the first answer of the step.
   const announce = (state) => {
@@ -110,7 +119,7 @@ async function recover(ctx, settings, payload, next, lifetime, windows) {
       at: Date.now(),
       ...(state?.nextProbeAtMs === undefined ? {} : { probeAt: state.nextProbeAtMs }),
       ...(typeof failure?.message === 'string' ? { reason: failure.message } : {}),
-    })
+    }, reportRecordFailure)
   }
 
   if (window.expired(verdict, Date.now(), limits)) {
@@ -195,12 +204,21 @@ export function apply(ctx, feature) {
   const active = new Set()
   const windows = createWindowStore()
   const idleLimitMs = Math.max(settings.maxOfflineWaitMs, settings.maxCongestedWaitMs) + 60 * 60 * 1_000
+  let recordFailureReported = false
+  const reportRecordFailure = (error) => {
+    if (recordFailureReported) return
+    recordFailureReported = true
+    ctx.logger.error('network-recovery: the waiting-state record could not be written; the wait will continue without a client notice: %o', error)
+  }
+  if (typeof sessionStoreApi?.appendPluginRecord !== 'function') {
+    reportRecordFailure(new Error('@deepseek-ai/dsh-session-store is unavailable or does not export appendPluginRecord'))
+  }
 
   // Prepended: an outage must be seen before the retry policy spends its
   // bounded attempts on a device that has no network to spend them on.
   ctx.on('agent/request-error', (payload, next) => {
     windows.sweep(idleLimitMs)
-    const task = recover(ctx, settings, payload, next, lifetime.signal, windows)
+    const task = recover(ctx, settings, payload, next, lifetime.signal, windows, reportRecordFailure)
     active.add(task)
     task.finally(() => active.delete(task))
     return task
