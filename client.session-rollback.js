@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
      *
      * The composer dock (`conversation.composer.dock`) is rendered only by the
      * composer form a Session with conversation content shows. Rolling back a
-     * Session's first message forks a child with no content, whose empty-Session
+     * Session's first message opens a Session with no content, whose empty-Session
      * composer renders `conversation.input.dock` alone; a bridge mounted on the
      * composer dock would never publish that child's `inputActions`, and the
      * clicked message's text would have nowhere to go.
@@ -1102,7 +1102,9 @@ window.__ModuleLoader__.load({
         }
 
         const sessions = serviceOf(ctx, 'sessions');
-        if (sessions === undefined || typeof sessions.fork !== 'function') {
+        const workspaceId = prepared.freshSession && accountOfSession(ctx, sessionId)?.key;
+        const startFresh = !!workspaceId && typeof sessions?.create === 'function';
+        if (!startFresh && typeof sessions?.fork !== 'function') {
           await openDialog({
             alert: true,
             title: '回退没有执行',
@@ -1113,7 +1115,9 @@ window.__ModuleLoader__.load({
         }
         let childId;
         try {
-          childId = await sessions.fork({ sessionId, atSeq: prepared.forkAtSeq, increaseTitle: false });
+          childId = startFresh
+            ? await sessions.create({ workspaceId, agentPreset: prepared.freshSession.agentPreset })
+            : await sessions.fork({ sessionId, atSeq: prepared.forkAtSeq, increaseTitle: false });
         } catch (error) {
           await openDialog({
             alert: true,
@@ -1123,7 +1127,7 @@ window.__ModuleLoader__.load({
           });
           return;
         }
-        if (typeof childId !== 'string' || childId.length === 0) {
+        if (typeof childId !== 'string' || childId.length === 0 || childId === sessionId) {
           await openDialog({
             alert: true,
             title: '回退没有执行',

@@ -1,11 +1,9 @@
 /**
  * Conversation rollback and file restoration for this bundle's `session-rollback` module.
  *
- * Rolling back is a native session fork: the conversation is cut at the end of
- * the turn before the clicked message and continued in a child Session. The
- * child's transcript and model input therefore start after that message, so the
- * clicked message and its whole turn are absent from the conversation the user
- * continues in, while the parent Session keeps the raw record.
+ * The opening turn can restart in a fresh Session. Later turns use a native
+ * fork through the previous turn's end. Both paths leave the clicked turn out
+ * of the continued conversation and keep the original record in the parent.
  *
  * Files are restored newest turn first: a turn record holds the content each path
  * had when that turn began, so replaying the records newest to oldest ends at the
@@ -193,7 +191,7 @@ export function resolveTarget(session, recorder, request) {
  *
  * @param {object} session live Session
  * @param {number} targetSeq sequence of the clicked user message
- * @returns {{ boundary: number, turnStartSeq: number } | undefined}
+ * @returns {{ boundary: number, turnStartSeq: number, freshSession?: { agentPreset?: string } } | undefined}
  */
 export function forkBoundary(session, targetSeq) {
   if (typeof targetSeq !== 'number' || !Number.isSafeInteger(targetSeq) || targetSeq < 0) return undefined
@@ -205,20 +203,29 @@ export function forkBoundary(session, targetSeq) {
     if (Number.isSafeInteger(event?.seq)) bySeq.set(event.seq, event)
   }
   let turnStart
+  let firstTurn = true
   for (const event of bySeq.values()) {
     if (event.seq >= targetSeq) continue
-    if (event.type === 'turn/start') turnStart = event
+    if (event.type === 'turn/start') {
+      firstTurn = turnStart === undefined
+      turnStart = event
+    }
   }
   if (turnStart === undefined) return undefined
   let boundary
+  let agentPreset = session.header?.agentPreset
   for (const event of bySeq.values()) {
     if (event.seq >= turnStart.seq) continue
     if (event.type === 'turn/end') boundary = event.seq
+    // The header stores the initial preset, before any blank-session switches.
+    if (event.type === 'agent-preset/selected' && typeof event.data?.agentPreset === 'string') {
+      agentPreset = event.data.agentPreset
+    }
   }
   if (boundary === undefined) boundary = firstTurnCut(bySeq, turnStart)
   if (!Number.isSafeInteger(boundary) || boundary < 0) return undefined
   if (!bySeq.has(boundary)) return undefined
-  return { boundary, turnStartSeq: turnStart.seq }
+  return { boundary, turnStartSeq: turnStart.seq, ...(firstTurn ? { freshSession: { agentPreset } } : {}) }
 }
 
 /**
@@ -402,6 +409,9 @@ export async function prepareRollback({ ctx, session, store, recorder, request, 
     reason: REASONS.ready,
     detail: null,
     target: summarizeTarget(target),
+    // A setup-only fork still renders an inherited-history divider in Chat.
+    // Keep the cut for clients without workspace membership or create support.
+    freshSession: cut.freshSession,
     forkAtSeq: cut.boundary,
     writeBack: { text: target.text, nonTextParts: target.nonTextParts },
     incompleteTurns: inspected.turns.filter((turn) => turn.complete !== true),
