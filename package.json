@@ -1,6 +1,6 @@
 {
   "name": "@aurora0/dsh-infrastructure-optimization",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
   "description": "Adds Creator mode controls, direct command execution, idle compaction model selection, session rollback, live subagent model choices, and network recovery for waiting model requests.",
   "license": "MIT",
